@@ -2,7 +2,7 @@
 
 import type { PublicPlot } from "@/lib/types";
 import { formatDate, formatMonthLabel } from "@/lib/month";
-import { rupee } from "@/lib/format";
+import { rupee, shortMonth } from "@/lib/format";
 import { Icon } from "@/components/public/Icon";
 import StatusBadge from "@/components/StatusBadge";
 
@@ -32,11 +32,17 @@ export default function ElectricityHistory({
       ? Math.min(100, Math.round((totals.paid / totals.billed) * 100))
       : 0;
   const rentMonths = plot.rentMonths ?? [];
+  // Rent in one line instead of a badge on every month: "clear and up to date", or which months are open.
+  const rentOf = (month: string, selected: boolean) =>
+    rentMonths.find((rent) => rent.month === month)?.status ?? (selected ? plot.status : "NA");
+  const rentPending = rentMonths.filter((m) => m.status === "UNPAID" || m.status === "PARTIAL" || m.status === "DUE");
+  const rentBilled = rentMonths.some((m) => m.status === "PAID") || rentPending.length > 0;
+  const rentClear = rentBilled && rentPending.length === 0;
   const electricityStatus = plot.electricityStatus ?? "NA";
   return (
     <section
       id={`plot-history-${plot.plotNumber}`}
-      className="plot-details"
+      className={`plot-details${rentClear ? " rent-clear" : ""}`}
       aria-labelledby={`plot-history-title-${plot.plotNumber}`}
     >
       <header className="plot-details-head">
@@ -70,6 +76,23 @@ export default function ElectricityHistory({
       </header>
 
       <div className={`plot-details-body${months.length === 0 ? " is-empty" : ""}`}>
+        {rentBilled && (
+          <p className={`rent-summary ${rentClear ? "is-clear" : "is-open"}`} role="status">
+            <Icon name={rentClear ? "check" : "clock"} />
+            {rentClear ? (
+              <span>
+                <b>Rent is clear</b> · paid up to date
+              </span>
+            ) : (
+              <span>
+                <b>Rent open</b> ·{" "}
+                {rentPending
+                  .map((m) => `${shortMonth(m.month)} ${m.status === "PARTIAL" ? "(part paid)" : m.status === "DUE" ? "(due)" : "(unpaid)"}`)
+                  .join(", ")}
+              </span>
+            )}
+          </p>
+        )}
         <div className="plot-details-stats">
           <h3 id={`plot-electricity-title-${plot.plotNumber}`}>Electricity history</h3>
           {months.length === 0 ? (
@@ -135,6 +158,7 @@ export default function ElectricityHistory({
                   return (
                     <tr
                       key={entry.month}
+                      data-rent={rentOf(entry.month, selected)}
                       className={[
                         selected ? "is-selected-month" : "",
                         entry.status === "PARTIAL" ? "is-partial" : "",
@@ -156,10 +180,7 @@ export default function ElectricityHistory({
                       <td data-label="Rent">
                         <StatusBadge
                           size="sm"
-                          status={
-                            rentMonths.find((rent) => rent.month === entry.month)?.status ??
-                            (selected ? plot.status : "NA")
-                          }
+                          status={rentOf(entry.month, selected)}
                         />
                       </td>
                       <td data-label="Units" className="num">

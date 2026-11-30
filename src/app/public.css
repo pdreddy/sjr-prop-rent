@@ -1919,3 +1919,46 @@
     padding-inline: 2px;
   }
 }
+
+/* ---- Rent in one line: "Rent is clear · paid up to date", or the months still open ---- */
+.rent-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+}
+.rent-summary svg {
+  width: 18px;
+  height: 18px;
+}
+.rent-summary.is-clear {
+  background: var(--color-paid-bg);
+  color: var(--color-paid);
+}
+.rent-summary.is-open {
+  background: var(--color-partial-bg);
+  color: #7a4a06;
+}
+/* All rent paid: the per-month Rent column says nothing new, so it is left out. */
+.rent-clear .history-table :is(th, td):nth-child(2) {
+  display: none;
+}
+@media (max-width: 720px) {
+  /* Open rent: only the months that are not paid keep a Rent badge. */
+  .history-table tbody tr:is([data-rent="PAID"], [data-rent="NA"]) td[data-label="Rent"] {
+    display: none;
+  }
+  .history-table tbody tr:is([data-rent="PAID"], [data-rent="NA"]) {
+    grid-template-areas:
+      "month bill status"
+      "units units units";
+  }
+  .history-table tbody tr.is-partial:is([data-rent="PAID"], [data-rent="NA"]) {
+    grid-template-areas:
+      "month bill status"
+      "units units units"
+      "paid due due";
+  }
+}
