@@ -89,11 +89,11 @@ export default function ElectricityHistory({
                 {totals && (
                   <>
                     <div>
-                      <dt>Total billed</dt>
+                      <dt><span className="dt-long">Total </span>billed</dt>
                       <dd>{rupee(totals.billed)}</dd>
                     </div>
                     <div>
-                      <dt>Paid / credited</dt>
+                      <dt>Paid<span className="dt-long"> / credited</span></dt>
                       <dd>
                         {rupee(totals.paid)}
                         {totals.billed > 0 && <small>{paidShare}% of billed</small>}
@@ -107,7 +107,7 @@ export default function ElectricityHistory({
                   </>
                 )}
                 <div>
-                  <dt>Recorded units</dt>
+                  <dt><span className="dt-long">Recorded </span>units</dt>
                   <dd>{number(totalUnits)}</dd>
                 </div>
               </dl>
@@ -135,7 +135,11 @@ export default function ElectricityHistory({
                   return (
                     <tr
                       key={entry.month}
-                      className={selected ? "is-selected-month" : undefined}
+                      className={[
+                        selected ? "is-selected-month" : "",
+                        entry.status === "PARTIAL" ? "is-partial" : "",
+                        entry.isDefault ? "is-default" : "",
+                      ].filter(Boolean).join(" ") || undefined}
                       aria-current={selected ? "true" : undefined}
                     >
                       <th scope="row">
@@ -164,6 +168,7 @@ export default function ElectricityHistory({
                         ) : (
                           <span className="units">
                             {number(entry.units)}
+                            <span className="unit-suffix"> units</span>
                             <span className="unit-bar" aria-hidden="true">
                               <i style={{ width: `${Math.round((entry.units / maxUnits) * 100)}%` }} />
                             </span>
@@ -171,8 +176,8 @@ export default function ElectricityHistory({
                         )}
                       </td>
                       <td data-label="Bill" className="num">{rupee(entry.bill)}</td>
-                      <td data-label="Paid" className="num">{rupee(entry.paid)}</td>
-                      <td data-label="Due" className={`num${entry.balance > 0 ? " is-due" : ""}`}>
+                      <td data-label="Paid" className="num split">{rupee(entry.paid)}</td>
+                      <td data-label="Due" className={`num split${entry.balance > 0 ? " is-due" : ""}`}>
                         {rupee(entry.balance)}
                       </td>
                       <td data-label="Electricity">
