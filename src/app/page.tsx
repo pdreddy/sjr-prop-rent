@@ -148,6 +148,8 @@ function BuildingElectricityBand({
   );
 }
 
+// The search box, month picker and filters carry suppressHydrationWarning: browser autofill / form-filler
+// extensions add their own attributes (e.g. data-sharkid) to them before React loads, which is harmless.
 export default function Home() {
   const [month, setMonth] = useState(getCurrentMonth());
   const { data, loading, refreshing, error, online, updatedAt, refresh } =
@@ -264,6 +266,8 @@ export default function Home() {
                 <Icon name="calendar" />
                 <select
                   id="public-month"
+                  autoComplete="off"
+                  suppressHydrationWarning
                   value={month}
                   onChange={(event) => setMonth(event.target.value)}
                 >
@@ -425,6 +429,8 @@ export default function Home() {
               <span className="sr-only">Search plots or residents</span>
               <input
                 type="search"
+                autoComplete="off"
+                suppressHydrationWarning
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search plot or resident…"
@@ -464,6 +470,8 @@ export default function Home() {
                 <span>Electricity</span>
                 <select
                   aria-label="Filter electricity status"
+                  autoComplete="off"
+                  suppressHydrationWarning
                   value={electricityFilter}
                   onChange={(event) =>
                     setElectricityFilter(event.target.value as ElectricityFilter)
@@ -492,6 +500,7 @@ export default function Home() {
               >
                 <input
                   type="checkbox"
+                  suppressHydrationWarning
                   checked={attentionOnly}
                   onChange={(event) => setAttentionOnly(event.target.checked)}
                 />
