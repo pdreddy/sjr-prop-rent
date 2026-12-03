@@ -1,6 +1,6 @@
-import { firstRentMonth, isBeforeBuildingOpened } from "./month";
+import { firstRentMonth, isBeforeBuildingOpened, monthOfDate } from "./month";
 import { BUILDING_READY_MONTH } from "./constants";
-import { buildElectricityStatement, statementStartMonth, type StatementPayment } from "./electricityLedger";
+import { buildElectricityStatement, statementStartMonth, type StatementMonth, type StatementPayment } from "./electricityLedger";
 import { expectedForMonth } from "./proration";
 import { computeElectricityUnits, hasMeterReading } from "./electricity";
 import type { ElectricityConfig, PaymentHistoryMonth, PaymentHistoryTenant, PaymentStatus } from "./types";
@@ -25,6 +25,38 @@ export interface LedgerRecord extends StatementPayment {
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
+/** The moment the ledger is read at: now when `currentMonth` is this month, otherwise late in that month. */
+function asOf(currentMonth: string, now: Date): Date {
+  return monthOfDate(now) === currentMonth ? now : new Date(`${currentMonth}-28T12:00:00Z`);
+}
+
+/**
+ * A tenant's month-by-month statement with rent and electricity split the same way on every tab: from the
+ * joining month (or the earliest record) through `currentMonth`.
+ */
+export function buildTenantStatement(unit: LedgerUnit, payments: LedgerRecord[], rate: ElectricityConfig, currentMonth: string, now: Date = new Date()): StatementMonth[] {
+  // A date before the building opened is a wrong year: bill nothing from it rather than from May.
+  const first = isBeforeBuildingOpened(unit.moveInDate) ? null : firstRentMonth(unit.moveInDate);
+  const unitPayments = payments.filter((p) => p.unitId === unit.id);
+  const joinMonth = unit.moveInDate?.toISOString().slice(0, 7);
+  const start = statementStartMonth(unit.moveInDate, unitPayments.map((p) => p.month), BUILDING_READY_MONTH);
+  const noRent = (month: string) => first === null || month < first;
+  return start <= currentMonth
+    ? buildElectricityStatement(unitPayments, rate, start, currentMonth, unit.plotNumber, asOf(currentMonth, now), {
+        // Rent is owed from the first rent month: the month's record, or what was expected when nothing is recorded.
+        due: (month, recorded, baseline) => {
+          if (noRent(month)) return 0;
+          if (recorded) return baseline;
+          const e = expectedForMonth(unit, month);
+          return e.rent + e.maintenance;
+        },
+        // Money filed under the move-in month itself is rent paid ahead for the first rent month.
+        aheadMonths: new Set(first !== null && joinMonth && joinMonth < first ? [joinMonth] : []),
+      })
+    : [];
+
+}
+
 // The one ledger for a tenant: rent (with rent paid ahead) and electricity (with its credit) month by
 // month. Every tab - admin and public, month views and histories - reads its numbers from here.
 export function buildPaymentHistory(
@@ -32,17 +64,16 @@ export function buildPaymentHistory(
   payments: LedgerRecord[],
   rate: ElectricityConfig,
   currentMonth: string,
+  now: Date = new Date(),
 ): PaymentHistoryTenant {
   // A date before the building opened is a wrong year: bill nothing from it rather than from May.
   const first = isBeforeBuildingOpened(unit.moveInDate) ? null : firstRentMonth(unit.moveInDate);
   const unitPayments = payments.filter((p) => p.unitId === unit.id);
-  // Same month range and electricity ledger as the Electricity bills tab, so both tabs agree:
-  // from the joining month (or the earliest record) through now. Rent, though, only starts the
-  // month after move-in - earlier months are flagged and never billed.
+  // Same months and the same rent/electricity split as the Electricity bills tab, so both tabs agree.
+  // Rent only starts the month after move-in - earlier months are flagged and never billed.
   const joinMonth = unit.moveInDate?.toISOString().slice(0, 7);
-  const start = statementStartMonth(unit.moveInDate, unitPayments.map((p) => p.month), BUILDING_READY_MONTH);
-  const statement = start <= currentMonth ? buildElectricityStatement(unitPayments, rate, start, currentMonth, unit.plotNumber, new Date(`${currentMonth}-15T00:00:00Z`)) : [];
-  let advance = 0; // rent paid ahead, e.g. a full month paid on a part-month first record
+  const noRent = (month: string) => first === null || month < first;
+  const statement = buildTenantStatement(unit, payments, rate, currentMonth, now);
 
   const months: PaymentHistoryMonth[] = statement
     .map((m) => {
@@ -51,43 +82,27 @@ export function buildPaymentHistory(
       if (before && !record) return null; // nothing to show for a month before rent starts
       if (first === null && !record) return null; // no move-in date: nothing is known to be owed
       const expected = expectedForMonth(unit, m.month);
-      // No record yet: what was owed (prorated in the first rent month), nothing paid.
-      // Before rent starts, or with no usable move-in date, nothing is billed: payments are only shown.
-      const noRent = before || first === null;
-      const rentDue = noRent ? 0 : record ? record.rentAmount + record.maintenanceAmount : expected.rent + expected.maintenance;
       const received = record?.amountPaid ?? 0;
-      // Only a small excess over the month's rent (under ₹1,500) is an electricity payment. A larger
-      // excess is rent paid ahead: it stays rent and covers any shortfall in the following months.
-      const overRent = noRent ? 0 : m.excess;
-      const rentPaid = received - overRent;
-      let rentBalance = 0;
-      // Money filed under the move-in month itself counts as rent paid ahead for the first rent month. Earlier
-      // months may belong to a previous tenant of the plot, so they are shown but not applied.
-      if (before && m.month === joinMonth) advance += received;
-      if (!noRent) {
-        const net = rentPaid + advance - rentDue;
-        rentBalance = Math.max(0, -net);
-        advance = Math.max(0, net);
-      }
-      // Status follows the ledger, so a month covered by rent paid ahead is paid. Without a usable move-in
-      // date nothing is billed here, and a recorded month keeps the status saved on its record.
+      // Status follows the ledger, so a month covered by rent paid ahead (or cleared by a later payment) is
+      // paid. Without a usable move-in date nothing is billed, so a record keeps the status saved on it.
       const rentStatus: PaymentHistoryMonth["rentStatus"] = before
         ? "NA"
         : first === null
           ? record?.paymentStatus ?? "NA"
-          : rentBalance <= 0 ? "PAID" : rentBalance < rentDue ? "PARTIAL" : "UNPAID";
+          : m.rentBalance <= 0 ? "PAID" : m.rentBalance < m.rentDue ? "PARTIAL" : "UNPAID";
       return {
-        month: m.month, beforeRentStart: before, unapplied: before && m.month !== joinMonth, recorded: !!record, rentDue, rentPaid, rentBalance, rentStatus, rentAdvance: cents(advance),
+        month: m.month, beforeRentStart: before, unapplied: before && m.month !== joinMonth, recorded: !!record,
+        rentDue: m.rentDue, rentPaid: m.rentPaid, rentBalance: cents(m.rentBalance), rentStatus, rentAdvance: cents(m.rentAdvance),
         paidDate: record?.paidDate?.toISOString() ?? null, prevReading: record?.prevReading ?? 0, currReading: record?.currReading ?? 0,
-        electricityBill: cents(m.electricityBill), electricityPaid: cents(overRent + (m.markedPaid ? m.electricityBill : 0)), electricityCovered: cents(m.credited),
+        electricityBill: cents(m.electricityBill), electricityPaid: cents(m.excess + (m.markedPaid ? m.electricityBill : 0)), electricityCovered: cents(m.credited),
         electricityBalance: cents(m.balance), electricityStatus: m.status, amountReceived: received,
         rentAmount: record?.rentAmount ?? expected.rent, maintenanceAmount: record?.maintenanceAmount ?? expected.maintenance,
-        proratedDays: !noRent && expected.proration.prorated ? expected.proration.days : null, paymentStatus: record?.paymentStatus ?? null,
+        proratedDays: !noRent(m.month) && expected.proration.prorated ? expected.proration.days : null, paymentStatus: record?.paymentStatus ?? null,
         notes: record?.notes ?? null, updatedBy: record?.updatedBy ?? null, updatedAt: record?.updatedAt?.toISOString() ?? null,
         electricityUnits: computeElectricityUnits(record?.prevReading ?? 0, record?.currReading ?? 0), electricityDefault: !!record && !hasMeterReading(record.currReading) && !m.awaitingReading, electricityMarkedPaid: m.markedPaid,
         electricityAwaitingReading: m.awaitingReading,
         electricityPaidFrom: m.paidFrom, electricityAppliedTo: m.appliedTo,
-        overpayment: overRent, creditCarriedForward: cents(m.carriedForward),
+        overpayment: m.excess, creditCarriedForward: cents(m.carriedForward),
       };
     })
     .filter((m): m is PaymentHistoryMonth => m !== null);

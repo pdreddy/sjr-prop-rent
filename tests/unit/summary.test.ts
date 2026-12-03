@@ -10,7 +10,7 @@ const pay = (unitId: string, month: string, paid: number, prev: number, curr: nu
   unitId, month, rentAmount: 20000, maintenanceAmount: 1000, amountPaid: paid, paymentStatus: status, prevReading: prev, currReading: curr, electricityPaid: false,
 });
 
-const units = [unit("a", "101", "Ravi", "2026-05-01"), unit("b", "102", "Anita", "2026-05-01"), unit("c", "103", null, null)];
+const units = [unit("a", "101", "Ravi", "2026-08-01"), unit("b", "102", "Anita", "2026-08-01"), unit("c", "103", null, null)];
 const payments = [
   pay("a", "2026-10", 21000, 100, 200, "PAID"), // 100 units flat = 700 electricity, unpaid
   pay("b", "2026-10", 10000, 50, 50, "PARTIAL"),

@@ -35,7 +35,7 @@ export function buildSummary(units: SummaryUnit[], payments: SummaryPayment[], c
       const view = viewOf(unit, m);
       if (view.applicable) {
         t.rentExpected += view.rent.due;
-        t.rentCollected += view.rent.received;
+        t.rentCollected += view.rent.paid;
       }
       t.electricityBilled += view.electricity.bill;
       t.electricityCovered += view.electricity.covered;
@@ -54,7 +54,7 @@ export function buildSummary(units: SummaryUnit[], payments: SummaryPayment[], c
     if (view.applicable) {
       applicable++;
       rent.expected += view.rent.due;
-      rent.collected += view.rent.received;
+      rent.collected += view.rent.paid;
       rent.outstanding += view.rent.balance;
       if (view.rent.status === "PAID") rent.counts.paid++;
       else if (view.rent.status === "PARTIAL") rent.counts.partial++;

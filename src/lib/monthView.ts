@@ -9,7 +9,7 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 const EMPTY: UnitMonthView = {
   isVacant: false,
   applicable: false,
-  rent: { status: "NA", due: 0, received: 0, balance: 0 },
+  rent: { status: "NA", due: 0, received: 0, paid: 0, balance: 0 },
   electricity: { status: "NA", bill: 0, covered: 0, balance: 0, outstandingTotal: 0, hasReading: false },
 };
 
@@ -39,14 +39,14 @@ export function buildUnitMonthView(
 
   let rent: UnitMonthView["rent"] = EMPTY.rent;
   if (rentStarted && row && ledger.firstRentMonth !== null) {
-    rent = { status: row.rentStatus, due: row.rentDue, received: row.amountReceived, balance: cents(row.rentBalance) };
+    rent = { status: row.rentStatus, due: row.rentDue, received: row.amountReceived, paid: row.rentPaid, balance: cents(row.rentBalance) };
   } else if (rentStarted) {
     // No usable move-in date (or a month outside the ledger): only this month's own record is known.
     const expected = expectedForMonth(unit, month);
     const due = record ? record.rentAmount + record.maintenanceAmount : expected.rent + expected.maintenance;
     const received = record?.amountPaid ?? 0;
     const status: PaymentStatus = record?.paymentStatus ?? "UNPAID";
-    rent = { status, due, received, balance: cents(Math.max(0, due - received)) };
+    rent = { status, due, received, paid: received, balance: cents(Math.max(0, due - received)) };
   }
 
   // A month is billed for electricity only once it has a record; until then there is no bill.

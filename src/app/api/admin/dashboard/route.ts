@@ -48,7 +48,7 @@ export const GET = withErrorHandling(async (request: NextRequest) => {
     // Vacant plots and tenants who have not started yet are not part of the month's progress.
     if (row.isBeforeMoveIn || row.isVacant) return acc;
     acc.applicable++;
-    acc.totalExpected += row.view.rent.due; acc.totalCollected += row.view.rent.received; acc.outstandingBalance += row.view.rent.balance;
+    acc.totalExpected += row.view.rent.due; acc.totalCollected += row.view.rent.paid; acc.outstandingBalance += row.view.rent.balance;
     if (row.effectiveStatus === "PAID") acc.numPaid++; else if (row.effectiveStatus === "PARTIAL") acc.numPartial++; else acc.numUnpaid++;
     return acc;
   }, { totalExpected: 0, totalCollected: 0, numPaid: 0, numPartial: 0, numUnpaid: 0, applicable: 0, outstandingBalance: 0 });

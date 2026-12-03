@@ -62,6 +62,14 @@ export interface StatementMonth {
   paidFrom: { month: string; amount: number }[];
   /** Where this month's extra payment went: the bills it paid, oldest first. */
   appliedTo: { month: string; amount: number }[];
+  /** Rent + maintenance owed for this month. */
+  rentDue: number;
+  /** Part of this month's payment counted as rent (paying this month, older months or ahead). */
+  rentPaid: number;
+  /** Rent still owed for this month after every payment so far, oldest month settled first. */
+  rentBalance: number;
+  /** Rent paid ahead and not yet used after this month. */
+  rentAdvance: number;
 }
 
 export interface StatementPayment extends LedgerPayment {
@@ -93,26 +101,40 @@ export function statementStartMonth(moveInDate: Date | string | null | undefined
   return start < buildingReadyMonth ? buildingReadyMonth : start;
 }
 
+/** How rent is owed month by month, so the statement can split each payment between rent and electricity. */
+export interface RentTerms {
+  /** Rent + maintenance owed for a month (0 when nothing is billed). Defaults to the month's own record. */
+  due?: (month: string, recorded: boolean, baseline: number) => number;
+  /** Months whose money is all rent paid ahead (e.g. filed under the move-in month, before rent starts). */
+  aheadMonths?: Set<string>;
+}
+
 // Every month from the tenant's joining month through `currentMonth`, including months with no payment
-// record (shown as NONE), each with the numbers that produced its status. Electricity payments settle the
-// oldest unpaid bill first, so a payment made later can clear an earlier month.
+// record (shown as NONE), each with the numbers that produced its status.
+//
+// Each payment is split the way a tenant pays after the month ends: first the rent still owed (oldest
+// month first), then the electricity still owed (oldest bill first). What is left over is electricity
+// credit when it is small (under the configured limit), otherwise rent paid ahead. Rent paid ahead
+// covers the next months' rent as they fall due. So a later payment can clear an earlier month of either.
 export function buildElectricityStatement(
   payments: StatementPayment[],
   rate: ElectricityConfigInput,
   startMonth: string,
   currentMonth: string,
   plotNumber?: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  rent: RentTerms = {}
 ): StatementMonth[] {
   const byMonth = new Map(payments.map((p) => [p.month, p]));
   const limit = resolveConfig(rate).excessLimit;
+  const blank = { excess: 0, credited: 0, carriedForward: 0, paidFrom: [], appliedTo: [], rentPaid: 0, rentBalance: 0, rentAdvance: 0 };
   const months: StatementMonth[] = monthsBetween(startMonth, currentMonth).map((month) => {
     const p = byMonth.get(month);
     if (!p) {
       return {
-        month, recorded: false, rentAmount: 0, maintenanceAmount: 0, baseline: 0, totalPaid: 0, excess: 0,
-        credited: 0, carriedForward: 0, electricityBill: 0, balance: 0, markedPaid: false, status: "NONE",
-        awaitingReading: false, paidFrom: [], appliedTo: [],
+        ...blank, month, recorded: false, rentAmount: 0, maintenanceAmount: 0, baseline: 0, totalPaid: 0,
+        electricityBill: 0, balance: 0, markedPaid: false, status: "NONE", awaitingReading: false,
+        rentDue: Math.max(0, rent.due?.(month, false, 0) ?? 0), paidFrom: [], appliedTo: [],
       };
     }
     const baseline = p.rentAmount + p.maintenanceAmount;
@@ -121,16 +143,18 @@ export function buildElectricityStatement(
     const awaitingReading = !markedPaid && isAwaitingReading(p.month, p.currReading, now);
     const bill = awaitingReading ? 0 : computeElectricityAmount(p.prevReading ?? 0, p.currReading ?? 0, rate, plotNumber, p.month);
     return {
-      month, recorded: true, rentAmount: p.rentAmount, maintenanceAmount: p.maintenanceAmount, baseline,
-      totalPaid: p.amountPaid, excess: 0, credited: markedPaid ? bill : 0, carriedForward: 0, electricityBill: bill,
-      balance: markedPaid ? 0 : bill, markedPaid, status: "NONE", awaitingReading, paidFrom: [], appliedTo: [],
+      ...blank, month, recorded: true, rentAmount: p.rentAmount, maintenanceAmount: p.maintenanceAmount, baseline,
+      totalPaid: p.amountPaid, credited: markedPaid ? bill : 0, electricityBill: bill,
+      balance: markedPaid ? 0 : bill, markedPaid, status: "NONE", awaitingReading,
+      rentDue: Math.max(0, rent.due?.(month, true, baseline) ?? baseline), paidFrom: [], appliedTo: [],
     };
   });
 
-  let credit = 0;
-  // Unused credit by the month it was paid in, oldest first, so each bill can say where its money came from.
+  let credit = 0; // electricity paid and not yet used by a bill
+  let advance = 0; // rent paid ahead, not yet used by a month's rent
+  // Unused electricity credit by the month it was paid in, oldest first, so each bill can say where its money came from.
   const pool: { from: StatementMonth; amount: number }[] = [];
-  // Pays open bills (up to and including month index `upTo`) oldest first from the credit.
+  // Pays open electricity bills (up to and including month index `upTo`) oldest first from the credit.
   const settle = (upTo: number) => {
     for (let j = 0; j <= upTo && credit > 0.004; j++) {
       const m = months[j];
@@ -147,17 +171,43 @@ export function buildElectricityStatement(
       }
     }
   };
+  // Pays open rent (months up to `upTo`) oldest first from `amount`; returns what was used.
+  const payRent = (upTo: number, amount: number) => {
+    let used = 0;
+    for (let j = 0; j <= upTo && amount - used > 0.004; j++) {
+      const m = months[j];
+      if (m.rentBalance <= 0) continue;
+      const pay = cents(Math.min(amount - used, m.rentBalance));
+      m.rentBalance = cents(m.rentBalance - pay);
+      used = cents(used + pay);
+    }
+    return used;
+  };
+
   months.forEach((m, i) => {
-    const over = m.recorded ? m.totalPaid - m.baseline : 0;
-    if (over > 0) {
-      // What is still owed for electricity up to this month, after any credit already waiting.
-      const owed = months.slice(0, i + 1).reduce((sum, x) => sum + x.balance, 0) - credit;
-      m.excess = cents(over < limit ? over : Math.min(over, Math.max(0, owed)));
-      credit = cents(credit + m.excess);
-      if (m.excess > 0) pool.push({ from: m, amount: m.excess });
+    m.rentBalance = m.rentDue;
+    advance = cents(advance - payRent(i, advance)); // rent paid ahead covers this month's rent first
+    const paid = m.recorded ? m.totalPaid : 0;
+    if (rent.aheadMonths?.has(m.month)) {
+      // Money filed before rent starts is all rent paid ahead.
+      advance = cents(advance + paid);
+      m.rentPaid = paid;
+    } else if (paid > 0) {
+      const toRent = payRent(i, paid);
+      const rest = cents(paid - toRent);
+      if (rest > 0) {
+        // What is still owed for electricity up to this month, after any credit already waiting.
+        const owed = months.slice(0, i + 1).reduce((sum, x) => sum + x.balance, 0) - credit;
+        m.excess = cents(rest < limit ? rest : Math.min(rest, Math.max(0, owed)));
+        credit = cents(credit + m.excess);
+        if (m.excess > 0) pool.push({ from: m, amount: m.excess });
+        advance = cents(advance + rest - m.excess);
+      }
+      m.rentPaid = cents(paid - m.excess);
     }
     settle(i);
     m.carriedForward = credit;
+    m.rentAdvance = advance;
   });
   for (const m of months) {
     if (!m.recorded) continue;

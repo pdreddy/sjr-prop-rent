@@ -15,8 +15,10 @@ export interface UnitMonthView {
   rent: {
     status: PaymentStatus | "NA";
     due: number;
-    /** Everything received under this month (before any small excess is moved to electricity). */
+    /** Everything received under this month (before any excess is moved to electricity). */
     received: number;
+    /** The part of it counted as rent (what was not used for electricity). */
+    paid: number;
     /** Still owed after this month's payment and any rent paid ahead. */
     balance: number;
   };
@@ -214,6 +216,10 @@ export interface ElectricityStatementMonth {
   markedPaid: boolean;
   status: ElectricityMonthStatus;
   awaitingReading: boolean;
+  rentDue: number;
+  rentPaid: number;
+  rentBalance: number;
+  rentAdvance: number;
   paidFrom: { month: string; amount: number }[];
   appliedTo: { month: string; amount: number }[];
 }

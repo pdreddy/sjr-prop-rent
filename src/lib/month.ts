@@ -6,9 +6,24 @@ export function isValidMonth(month: string): boolean {
   return MONTH_REGEX.test(month);
 }
 
+// Months, days and the payment deadline follow the building's clock (India, UTC+5:30), not the clock of
+// whichever server or phone runs the code - a hosted server usually runs on UTC.
+const BUILDING_UTC_OFFSET_MS = 330 * 60 * 1000;
+const buildingClock = (date: Date) => new Date(date.getTime() + BUILDING_UTC_OFFSET_MS);
+
+/** YYYY-MM of `date` on the building's clock. */
+export function monthOfDate(date: Date): string {
+  const d = buildingClock(date);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Day of the month (1-31) of `date` on the building's clock. */
+export function dayOfMonth(date: Date): number {
+  return buildingClock(date).getUTCDate();
+}
+
 export function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return monthOfDate(new Date());
 }
 
 export function getPreviousMonth(month: string): string {
@@ -78,11 +93,12 @@ export function isBeforeFirstRentMonth(moveInDate: string | Date | null, month: 
 
 // A rent record is paid in the first week of its own month, so it only counts as overdue once
 // that grace period (default: through the 7th) has passed.
-const RENT_GRACE_DAY = 7;
+export const RENT_GRACE_DAY = 7;
 export function isRentOverdue(month: string, now: Date = new Date()): boolean {
   const [year, monthNum] = month.split("-").map(Number);
-  const cutoff = new Date(Date.UTC(year, monthNum - 1, RENT_GRACE_DAY + 1));
-  return now.getTime() >= cutoff.getTime();
+  // Midnight starting the 8th, building time.
+  const cutoff = Date.UTC(year, monthNum - 1, RENT_GRACE_DAY + 1) - BUILDING_UTC_OFFSET_MS;
+  return now.getTime() >= cutoff;
 }
 
 // Never offers a month before BUILDING_READY_MONTH — the building didn't exist yet,

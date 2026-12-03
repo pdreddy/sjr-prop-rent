@@ -7,6 +7,7 @@ import {
   type ElectricityProfile,
   type FormulaKey,
 } from "./config";
+import { dayOfMonth, getPreviousMonth, monthOfDate, RENT_GRACE_DAY } from "./month";
 
 // Electricity is billed from meter readings - units × rate, or the slab formula - and never typed in
 // directly. Which of the two formulas applies is chosen per month by config.schedule. When a month has no current reading yet, a flat default is billed instead: the "high"
@@ -99,13 +100,16 @@ export const electricityPortionOfExcess = (excess: number, config?: ElectricityC
   excess > 0 && excess < resolveConfig(config).excessLimit ? excess : 0;
 
 /**
- * True while a month is still running (or in the future) and its meter has not been read: there is no bill
- * yet. A month's electricity is read at its end and paid the month after, so the flat default bill only
- * applies to a month that is over and was never read.
+ * True while a month's meter has not been read and its bill is not due yet: there is no bill. A month's
+ * electricity is read when it ends and paid with the rent in the first week of the next month, so the month
+ * in progress - and the month just ended, until the payment deadline (the 7th) passes - waits for its
+ * reading. The flat default bill only applies once that window is over and the meter was never read.
  */
 export function isAwaitingReading(month: string, currReading: number | null | undefined, now: Date = new Date()): boolean {
-  const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  return month >= current && !hasMeterReading(currReading);
+  if (hasMeterReading(currReading)) return false;
+  const current = monthOfDate(now);
+  if (month >= current) return true;
+  return month === getPreviousMonth(current) && dayOfMonth(now) <= RENT_GRACE_DAY;
 }
 
 /** A current reading of 0 (or none) means the meter has not been read for the month yet. */

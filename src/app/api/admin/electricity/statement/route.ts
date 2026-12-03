@@ -4,8 +4,7 @@ import { getAuthedAdmin } from "@/lib/auth";
 import { profileForMonth } from "@/lib/electricity";
 import { allPayments, allUnits, getElectricityConfig } from "@/lib/store";
 import { getCurrentMonth } from "@/lib/month";
-import { BUILDING_READY_MONTH } from "@/lib/constants";
-import { buildElectricityStatement, statementStartMonth } from "@/lib/electricityLedger";
+import { buildTenantStatement } from "@/lib/paymentHistory";
 import type { ElectricityStatementResponse } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -22,10 +21,8 @@ export const GET = withErrorHandling(async () => {
   const tenants = units
     .filter((unit) => unit.active && unit.tenantName?.trim())
     .map((unit) => {
-      const unitPayments = payments.filter((p) => p.unitId === unit.id);
-      // Same first month as every other tab (joining month, or the first record without a joining date).
-      const start = statementStartMonth(unit.moveInDate, unitPayments.map((p) => p.month), BUILDING_READY_MONTH);
-      const months = start <= currentMonth ? buildElectricityStatement(unitPayments, rate, start, currentMonth, unit.plotNumber) : [];
+      // The same rent-then-electricity split as Payment history and the public page.
+      const months = buildTenantStatement(unit, payments, rate, currentMonth);
       return {
         unitId: unit.id,
         plotNumber: unit.plotNumber,

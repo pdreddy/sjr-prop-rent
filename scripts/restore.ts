@@ -12,6 +12,9 @@ async function main() {
   const args = process.argv.slice(2);
   const toLive = args.includes("--to-live");
   if (toLive && !args.includes("--yes")) throw new Error("--to-live replaces the LIVE data with this backup. Add --yes to confirm.");
+  // Rolling live back never touches the admin logins (a password changed since the backup keeps working)
+  // unless --with-admins is passed.
+  const skip = new Set(toLive && !args.includes("--with-admins") ? ["admins"] : []);
   const prefix = toLive ? "" : dbPrefix();
   if (!toLive && !prefix) throw new Error("Set FIREBASE_DB_PREFIX (e.g. test) first, or pass --to-live --yes to roll the live data back to this backup.");
   if (COLLECTIONS.includes(prefix)) throw new Error(`FIREBASE_DB_PREFIX "${prefix}" collides with a live collection.`);
@@ -21,7 +24,7 @@ async function main() {
   for (const name of COLLECTIONS) {
     const records = data[name] ?? null;
     // A backup made before a collection existed has no entry for it: leave that collection alone.
-    if (!(name in data)) continue;
+    if (!(name in data) || skip.has(name)) continue;
     const target = prefix ? `${prefix}/${name}` : name;
     await rawRequest(target, { method: "PUT", body: JSON.stringify(records) });
     console.log(`${name}: ${records ? Object.keys(records).length : 0} records -> ${toLive ? "LIVE " : ""}${target}`);
