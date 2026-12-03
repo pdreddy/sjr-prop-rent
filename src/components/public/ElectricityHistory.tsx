@@ -163,7 +163,7 @@ export default function ElectricityHistory({
                       className={[
                         selected ? "is-selected-month" : "",
                         entry.status === "PARTIAL" ? "is-partial" : "",
-                        entry.isDefault ? "is-default" : "",
+                        entry.isDefault || entry.awaitingReading ? "is-default" : "",
                       ].filter(Boolean).join(" ") || undefined}
                       aria-current={selected ? "true" : undefined}
                     >
@@ -173,9 +173,11 @@ export default function ElectricityHistory({
                           {selected && <span className="selected-month-label">Selected</span>}
                         </span>
                         <small className="history-meter-readings">
-                          {entry.isDefault
-                            ? "Default bill · no reading"
-                            : `${entry.prevReading} → ${entry.currReading}`}
+                          {entry.awaitingReading
+                            ? "Not read yet · billed after the meter is read"
+                            : entry.isDefault
+                              ? "Default bill · no reading"
+                              : `${entry.prevReading} → ${entry.currReading}`}
                         </small>
                         {entry.received && (
                           <small className="history-flow is-received">
@@ -195,7 +197,7 @@ export default function ElectricityHistory({
                         />
                       </td>
                       <td data-label="Units" className="num">
-                        {entry.isDefault ? (
+                        {entry.isDefault || entry.awaitingReading ? (
                           "—"
                         ) : (
                           <span className="units">

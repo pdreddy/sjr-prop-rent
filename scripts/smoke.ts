@@ -43,7 +43,7 @@ async function main() {
     savePayment(u1.id, month, { paymentStatus: paid >= 21000 ? "PAID" : "UNPAID", rentAmount: 20000, maintenanceAmount: 1000, amountPaid: paid, balanceDue: 21000 - paid, paidDate: d ? new Date(d) : null, notes: null, prevReading: prev, currReading: curr, electricityAmount: 0, electricityPaid: false, updatedBy: "smoke" });
   await pay(M2, 21000, 100, 140, `${M2}-05T00:00:00.000Z`);
   await pay(M1, 21000, 140, 190, `${M1}-05T00:00:00.000Z`);
-  await pay(M, 0, 0, 0, null); // no reading yet -> fixed default bill (101 is a "high" plot: 750)
+  await pay(M, 0, 0, 0, null); // the month in progress, not read yet -> no electricity bill until it is read
   void u2;
   // Pin the schedule relative to today so the checks do not depend on the calendar:
   // flat up to and including M2, slab (7.5 up to 200 units, then 10) from M1 onward.
@@ -64,8 +64,8 @@ async function main() {
   const months = p("101")?.electricityMonths ?? [];
   check("101 has 3 electricity months", months.length === 3, months.length);
   check("units math: 40 units flat = ₹280 (before the slab month), 50 units slab = ₹375", months.find((m: any) => m.month === M2)?.bill === 280 && months.find((m: any) => m.month === M1)?.bill === 375, months.map((m: any) => [m.month, m.bill]));
-  check("no-reading month bills fixed ₹750 (high plot)", months.find((m: any) => m.month === M)?.bill === 750 && months.find((m: any) => m.month === M)?.isDefault === true);
-  check("electricity total due = 280 + 375 + 750", p("101")?.electricityTotals?.due === 1405, p("101")?.electricityTotals);
+  check("the month in progress is not billed until its meter is read", months.find((m: any) => m.month === M)?.bill === 0 && months.find((m: any) => m.month === M)?.awaitingReading === true && p("101")?.electricityStatus === "NA", months.find((m: any) => m.month === M));
+  check("electricity total due = 280 + 375", p("101")?.electricityTotals?.due === 655, p("101")?.electricityTotals);
   check("no rent money, payment dates, contacts, notes or audit fields exposed", !/monthlyRent|rentAmount|rentTotals|maintenanceAmount|amountPaid|paidDate|phoneNumbers|notes|updatedBy|advance/.test(pub.text));
   check("public rent history contains all 3 rent months", p("101")?.rentMonths?.length === 3);
   check("public rent history is strictly month and status", p("101")?.rentMonths?.every((entry: any) => Object.keys(entry).sort().join(",") === "month,status"));
@@ -96,7 +96,7 @@ async function main() {
   const t101 = hist.json?.tenants?.find((t: any) => t.plotNumber === "101");
   check("payment-history 200 with plot 101", hist.status === 200 && !!t101, hist.text.slice(0, 120));
   check("rent paid = 42,000 over 2 paid months", t101?.totals?.rentPaid === 42000, t101?.totals);
-  check("electricity billed = 1,405", t101?.totals?.electricityBill === 1405, t101?.totals?.electricityBill);
+  check("electricity billed = 655 (current month not read yet)", t101?.totals?.electricityBill === 655, t101?.totals?.electricityBill);
   check("admin retains rent amounts", t101?.totals?.rentDue === 63000 && t101?.totals?.rentBalance === 21000);
   check("payment-history has no NaN/undefined", noNaN(hist.json));
   for (const path of ["/api/admin/rent-paid", "/api/admin/electricity/statement", "/api/admin/rental-history", "/api/admin/move-in-proration", `/api/admin/electricity?month=${M}`, "/api/admin/units", "/api/admin/settings"]) {
@@ -114,7 +114,7 @@ async function main() {
   check("data source names the database and counts this month's records", source.status === 200 && source.json?.mode === "local-mock" && source.json?.recordsThisMonth === 1 && source.json?.records === 3 && source.json?.latestRecordMonth === M, source.json);
 
   console.log("\nBuilding's power bill");
-  check("public page shows no building bill until one is entered", pub.json?.buildingElectricity?.actualBill === null && pub.json?.buildingElectricity?.billedToTenants === 750, pub.json?.buildingElectricity);
+  check("public page shows no building bill until one is entered", pub.json?.buildingElectricity?.actualBill === null && pub.json?.buildingElectricity?.billedToTenants === 0, pub.json?.buildingElectricity);
   check("billed to tenants matches the Summary tab", pub.json?.buildingElectricity?.billedToTenants === sum.json?.electricity?.billed, [pub.json?.buildingElectricity, sum.json?.electricity?.billed]);
   const billSaved = await api("/api/admin/building-bill", { method: "PUT", body: JSON.stringify({ month: M, amount: 1200.5 }) });
   check("admin saves the building's bill", billSaved.status === 200 && billSaved.json?.amount === 1200.5, billSaved.json ?? billSaved.text.slice(0, 120));
@@ -150,7 +150,7 @@ async function main() {
   const flatPub = (await api(`/api/public/status?month=${M}`)).json?.plots?.find((x: any) => x.plotNumber === "101");
   check("with only the flat row, the slab month reprices at the flat rate (50 x 8 = 400)", flatPub?.electricityMonths?.find((m: any) => m.month === M1)?.bill === 400, flatPub?.electricityMonths);
   await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ electricity: { ...after.electricity, highPlots: "", plotFixed: "101=900" }, general: after.general }) }); // back to flat -> slab at M1
-  check("per-plot fixed bill (₹900) applies to the unread month", p2?.electricityMonths?.find((m: any) => m.month === M)?.bill === 900);
+  check("the per-plot fixed bill does not bill the month in progress before it is read", p2?.electricityMonths?.find((m: any) => m.month === M)?.bill === 0);
   check("building name from settings", pub2.json?.buildingName === "Test Building");
   check("tenant names hidden when switched off", p2?.tenantName === null);
 

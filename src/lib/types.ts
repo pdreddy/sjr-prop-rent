@@ -76,6 +76,8 @@ export interface PublicElectricityMonth {
   units: number;
   /** True when there was no meter reading, so the flat default bill applies. */
   isDefault: boolean;
+  /** The month is still running and the meter has not been read: nothing billed yet. */
+  awaitingReading?: boolean;
   bill: number;
   paid: number;
   balance: number;
@@ -211,6 +213,7 @@ export interface ElectricityStatementMonth {
   balance: number;
   markedPaid: boolean;
   status: ElectricityMonthStatus;
+  awaitingReading: boolean;
   paidFrom: { month: string; amount: number }[];
   appliedTo: { month: string; amount: number }[];
 }
@@ -381,6 +384,8 @@ export interface PaymentHistoryMonth {
   /** No meter reading for the month, so the flat default (₹750 / ₹500) is billed. */
   electricityDefault: boolean;
   electricityMarkedPaid: boolean;
+  /** The month is still running and not yet read: no electricity bill yet. */
+  electricityAwaitingReading: boolean;
   /** The months whose extra payment covered this bill. */
   electricityPaidFrom: { month: string; amount: number }[];
   /** The bills this month's extra payment went to, oldest first. */

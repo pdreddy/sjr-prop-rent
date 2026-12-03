@@ -79,8 +79,22 @@ test("a large extra payment clears the unpaid electricity bills, oldest first, a
   // August's ₹500 extra pays the older July bill; November's ₹2,552 then clears August to November.
   assert.deepEqual(m("2026-07").electricityPaidFrom, [{ month: "2026-08", amount: 500 }]);
   assert.deepEqual(m("2026-11").electricityAppliedTo.map((a) => a.month), ["2026-08", "2026-09", "2026-10", "2026-11"]);
-  assert.equal(m("2026-12").electricityStatus, "UNPAID"); // nothing paid toward December yet
+  // December is the month in progress and not read yet: no bill until the meter is read.
+  assert.deepEqual([m("2026-12").electricityStatus, m("2026-12").electricityBill, m("2026-12").electricityAwaitingReading], ["NONE", 0, true]);
   // Rent is untouched: the extra went to electricity, not to rent paid ahead (all of it was owed).
   assert.equal(m("2026-11").rentBalance, 0);
-  assert.equal(l.totals.electricityBalance, m("2026-12").electricityBill + Math.max(0, bills.reduce((a, b) => a + b, 0) - 2552));
+  assert.equal(l.totals.electricityBalance, Math.max(0, bills.reduce((a, b) => a + b, 0) - 2552));
+});
+
+test("the month in progress has no bill until its meter is read; a past unread month gets the default", () => {
+  const plot = { id: "q", plotNumber: "102", tenantName: "Asha", active: true, monthlyRent: 10000, maintenanceAmount: 0, moveInDate: new Date("2026-08-01T00:00:00Z") };
+  const rec = (month: string, curr: number): LedgerRecord => ({ unitId: "q", month, rentAmount: 10000, maintenanceAmount: 0, amountPaid: 10000, paymentStatus: "PAID", prevReading: 0, currReading: curr, electricityPaid: false });
+  const l = buildLedgers([plot], [rec("2026-09", 0), rec("2026-10", 50), rec("2026-11", 0)], config, "2026-11").get("q")!;
+  const m = (month: string) => l.months.find((x) => x.month === month)!;
+  assert.deepEqual([m("2026-09").electricityBill > 0, m("2026-09").electricityDefault], [true, true]); // over and never read
+  assert.deepEqual([m("2026-11").electricityBill, m("2026-11").electricityStatus, m("2026-11").electricityAwaitingReading], [0, "NONE", true]);
+  // Once read, the month in progress is billed from its units.
+  const read = buildLedgers([plot], [rec("2026-11", 80)], config, "2026-11").get("q")!;
+  const nov = read.months.find((x) => x.month === "2026-11")!;
+  assert.deepEqual([nov.electricityBill > 0, nov.electricityAwaitingReading, nov.electricityUnits], [true, false, 80]);
 });

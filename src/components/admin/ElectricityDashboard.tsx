@@ -8,7 +8,7 @@ import ChangePasswordModal from "./ChangePasswordModal";
 import { formatMonthLabel, getCurrentMonth, getMonthOptions } from "@/lib/month";
 import { ELECTRICITY_RATE_PER_UNIT } from "@/lib/constants";
 import { parseReadings } from "@/lib/readings";
-import { computeElectricityAmount, computeElectricityUnits, describeFormula, type ElectricityConfigInput } from "@/lib/electricity";
+import { computeElectricityAmount, computeElectricityUnits, isAwaitingReading, describeFormula, type ElectricityConfigInput } from "@/lib/electricity";
 import type { AdminRole, BuildingElectricity, ElectricityListResponse, ElectricityRow } from "@/lib/types";
 import { rupee } from "@/lib/format";
 import { IconBuilding, IconLock, IconLogout, IconSearch } from "@/components/icons";
@@ -266,7 +266,9 @@ function ElectricityRowCard({
   // A current reading of 0 means "not entered yet", so it is not flagged as an error.
   const readingError = currReadingNumber !== 0 && currReadingNumber < prevReadingNumber;
   const firstReadingWarning = currReadingNumber > 0 && prevReadingNumber === 0;
-  const electricityAmount = computeElectricityAmount(prevReadingNumber, currReadingNumber, ratePerUnit, row.plotNumber, month);
+  // The month in progress is not billed until its meter is read.
+  const awaitingReading = isAwaitingReading(month, currReadingNumber);
+  const electricityAmount = awaitingReading ? 0 : computeElectricityAmount(prevReadingNumber, currReadingNumber, ratePerUnit, row.plotNumber, month);
   const electricityUnits = computeElectricityUnits(prevReadingNumber, currReadingNumber);
   const dirty =
     prevReadingNumber !== row.prevReading || currReadingNumber !== row.currReading || electricityPaid !== row.electricityPaid;
@@ -374,7 +376,7 @@ function ElectricityRowCard({
           <span className={labelClass}>Electricity (₹)</span>
           <div className="flex min-h-10 items-center rounded-lg bg-primary-light px-2.5 text-sm font-semibold text-ink">
             ₹{electricityAmount.toFixed(0)}
-            <span className="ml-1.5 font-normal text-ink/60">({currReadingNumber > 0 ? `${electricityUnits} units` : "default, no reading"})</span>
+            <span className="ml-1.5 font-normal text-ink/60">({currReadingNumber > 0 ? `${electricityUnits} units` : awaitingReading ? "not read yet, nothing billed" : "default, no reading"})</span>
           </div>
         </div>
         <button

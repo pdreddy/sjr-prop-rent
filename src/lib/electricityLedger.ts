@@ -1,4 +1,4 @@
-import { computeElectricityAmount, resolveConfig, type ElectricityConfigInput } from "./electricity";
+import { computeElectricityAmount, isAwaitingReading, resolveConfig, type ElectricityConfigInput } from "./electricity";
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -56,6 +56,8 @@ export interface StatementMonth {
   balance: number;
   markedPaid: boolean;
   status: ElectricityMonthStatus;
+  /** The month is still running and its meter has not been read, so nothing is billed yet. */
+  awaitingReading: boolean;
   /** Where the money that covered this bill came from: the month whose extra payment paid it. */
   paidFrom: { month: string; amount: number }[];
   /** Where this month's extra payment went: the bills it paid, oldest first. */
@@ -99,7 +101,8 @@ export function buildElectricityStatement(
   rate: ElectricityConfigInput,
   startMonth: string,
   currentMonth: string,
-  plotNumber?: string
+  plotNumber?: string,
+  now: Date = new Date()
 ): StatementMonth[] {
   const byMonth = new Map(payments.map((p) => [p.month, p]));
   const limit = resolveConfig(rate).excessLimit;
@@ -109,16 +112,18 @@ export function buildElectricityStatement(
       return {
         month, recorded: false, rentAmount: 0, maintenanceAmount: 0, baseline: 0, totalPaid: 0, excess: 0,
         credited: 0, carriedForward: 0, electricityBill: 0, balance: 0, markedPaid: false, status: "NONE",
-        paidFrom: [], appliedTo: [],
+        awaitingReading: false, paidFrom: [], appliedTo: [],
       };
     }
     const baseline = p.rentAmount + p.maintenanceAmount;
-    const bill = computeElectricityAmount(p.prevReading ?? 0, p.currReading ?? 0, rate, plotNumber, p.month);
     const markedPaid = !!p.electricityPaid;
+    // The month in progress is not billed until its meter is read (no default bill yet).
+    const awaitingReading = !markedPaid && isAwaitingReading(p.month, p.currReading, now);
+    const bill = awaitingReading ? 0 : computeElectricityAmount(p.prevReading ?? 0, p.currReading ?? 0, rate, plotNumber, p.month);
     return {
       month, recorded: true, rentAmount: p.rentAmount, maintenanceAmount: p.maintenanceAmount, baseline,
       totalPaid: p.amountPaid, excess: 0, credited: markedPaid ? bill : 0, carriedForward: 0, electricityBill: bill,
-      balance: markedPaid ? 0 : bill, markedPaid, status: "NONE", paidFrom: [], appliedTo: [],
+      balance: markedPaid ? 0 : bill, markedPaid, status: "NONE", awaitingReading, paidFrom: [], appliedTo: [],
     };
   });
 

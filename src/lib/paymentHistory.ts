@@ -41,7 +41,7 @@ export function buildPaymentHistory(
   // month after move-in - earlier months are flagged and never billed.
   const joinMonth = unit.moveInDate?.toISOString().slice(0, 7);
   const start = statementStartMonth(unit.moveInDate, unitPayments.map((p) => p.month), BUILDING_READY_MONTH);
-  const statement = start <= currentMonth ? buildElectricityStatement(unitPayments, rate, start, currentMonth, unit.plotNumber) : [];
+  const statement = start <= currentMonth ? buildElectricityStatement(unitPayments, rate, start, currentMonth, unit.plotNumber, new Date(`${currentMonth}-15T00:00:00Z`)) : [];
   let advance = 0; // rent paid ahead, e.g. a full month paid on a part-month first record
 
   const months: PaymentHistoryMonth[] = statement
@@ -84,7 +84,8 @@ export function buildPaymentHistory(
         rentAmount: record?.rentAmount ?? expected.rent, maintenanceAmount: record?.maintenanceAmount ?? expected.maintenance,
         proratedDays: !noRent && expected.proration.prorated ? expected.proration.days : null, paymentStatus: record?.paymentStatus ?? null,
         notes: record?.notes ?? null, updatedBy: record?.updatedBy ?? null, updatedAt: record?.updatedAt?.toISOString() ?? null,
-        electricityUnits: computeElectricityUnits(record?.prevReading ?? 0, record?.currReading ?? 0), electricityDefault: !!record && !hasMeterReading(record.currReading), electricityMarkedPaid: m.markedPaid,
+        electricityUnits: computeElectricityUnits(record?.prevReading ?? 0, record?.currReading ?? 0), electricityDefault: !!record && !hasMeterReading(record.currReading) && !m.awaitingReading, electricityMarkedPaid: m.markedPaid,
+        electricityAwaitingReading: m.awaitingReading,
         electricityPaidFrom: m.paidFrom, electricityAppliedTo: m.appliedTo,
         overpayment: overRent, creditCarriedForward: cents(m.carriedForward),
       };

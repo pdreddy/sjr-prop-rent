@@ -52,6 +52,7 @@ export const GET = withErrorHandling(async (request: NextRequest) => {
         currReading: m.currReading,
         units: m.electricityUnits,
         isDefault: m.electricityDefault,
+        awaitingReading: m.electricityAwaitingReading,
         bill: m.electricityBill,
         paid: m.electricityCovered,
         balance: m.electricityBalance,

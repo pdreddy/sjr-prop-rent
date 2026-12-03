@@ -98,6 +98,16 @@ export function defaultElectricityAmount(plotNumber: string, config?: Electricit
 export const electricityPortionOfExcess = (excess: number, config?: ElectricityConfigInput): number =>
   excess > 0 && excess < resolveConfig(config).excessLimit ? excess : 0;
 
+/**
+ * True while a month is still running (or in the future) and its meter has not been read: there is no bill
+ * yet. A month's electricity is read at its end and paid the month after, so the flat default bill only
+ * applies to a month that is over and was never read.
+ */
+export function isAwaitingReading(month: string, currReading: number | null | undefined, now: Date = new Date()): boolean {
+  const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return month >= current && !hasMeterReading(currReading);
+}
+
 /** A current reading of 0 (or none) means the meter has not been read for the month yet. */
 export const hasMeterReading = (currReading: number | null | undefined): boolean => (currReading ?? 0) > 0;
 

@@ -6,7 +6,7 @@ import StatusBadge from "@/components/StatusBadge";
 import { isBeforeFirstRentMonth } from "@/lib/month";
 import { stripElectricityNote, withElectricityNote } from "@/lib/notes";
 import { moveInProration, prorate } from "@/lib/proration";
-import { computeElectricityAmount, computeElectricityUnits } from "@/lib/electricity";
+import { computeElectricityAmount, computeElectricityUnits, isAwaitingReading } from "@/lib/electricity";
 import type { ElectricityConfigInput } from "@/lib/electricity";
 import type { DashboardRow, PaymentStatus } from "@/lib/types";
 
@@ -60,7 +60,9 @@ export default function EditPaymentModal({ row, month, ratePerUnit, onClose, onS
   // A current reading of 0 means "not read yet" (as on the Meter readings page), so it is not an error.
   const readingError = currReadingNumber !== 0 && currReadingNumber < prevReadingNumber;
   const electricityUnits = computeElectricityUnits(prevReadingNumber, currReadingNumber);
-  const electricityAmount = computeElectricityAmount(prevReadingNumber, currReadingNumber, ratePerUnit, plotNumber, month);
+  // The month in progress is not billed until its meter is read.
+  const awaitingReading = isAwaitingReading(month, currReadingNumber);
+  const electricityAmount = awaitingReading ? 0 : computeElectricityAmount(prevReadingNumber, currReadingNumber, ratePerUnit, plotNumber, month);
 
   async function save() {
     if (paidNumber > 0 && !paidDate) {
@@ -206,7 +208,7 @@ export default function EditPaymentModal({ row, month, ratePerUnit, onClose, onS
               <span className={labelClass}>Electricity (₹)</span>
               <div className="flex min-h-11 items-center rounded-control bg-primary-light px-3 text-base font-semibold text-ink">
                 ₹{electricityAmount.toFixed(0)}
-                <span className="ml-1.5 text-sm font-normal text-ink/60">({currReadingNumber > 0 ? `${electricityUnits} units` : "default, no reading"})</span>
+                <span className="ml-1.5 text-sm font-normal text-ink/60">({currReadingNumber > 0 ? `${electricityUnits} units` : awaitingReading ? "not read yet, nothing billed" : "default, no reading"})</span>
               </div>
             </div>
             <div className="flex flex-col gap-1">
