@@ -11,7 +11,7 @@ import type {
 } from "@/lib/types";
 import PaymentMonthDetail from "./PaymentMonthDetail";
 import type { PaymentHistoryResponse } from "@/lib/types";
-import { rupee as rupees } from "@/lib/format";
+import { rupee as rupees, shortMonth } from "@/lib/format";
 
 const STATUS_STYLE: Record<ElectricityMonthStatus, { label: string; cls: string }> = {
   PAID: { label: "Paid", cls: "bg-paid-bg text-paid" },
@@ -209,11 +209,19 @@ function TenantStatement({
                           )}
                         </td>
                         <td className="px-3 py-2 text-right">{rupees(m.totalPaid)}</td>
-                        <td className="px-3 py-2 text-right">{m.excess > 0 ? rupees(m.excess) : "—"}</td>
+                        <td className="px-3 py-2 text-right">
+                          {m.excess > 0 ? rupees(m.excess) : "—"}
+                          {m.appliedTo.length > 0 && (
+                            <span className="block text-[11px] text-foreground/55">→ {m.appliedTo.map((a) => `${shortMonth(a.month)} ${rupees(a.amount)}`).join(", ")}</span>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-right">{rupees(m.electricityBill)}</td>
                         <td className="px-3 py-2 text-right">
                           {rupees(m.credited)}
                           {m.markedPaid && <span className="block text-[11px] text-foreground/45">marked paid</span>}
+                          {m.paidFrom.some((p) => p.month !== m.month) && (
+                            <span className="block text-[11px] text-foreground/55">from {m.paidFrom.filter((p) => p.month !== m.month).map((p) => shortMonth(p.month)).join(", ")}</span>
+                          )}
                           {!m.markedPaid && m.carriedForward > 0 && (
                             <span className="block text-[11px] text-foreground/45">{rupees(m.carriedForward)} carried fwd</span>
                           )}

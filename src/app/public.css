@@ -1962,3 +1962,25 @@
       "paid due due";
   }
 }
+
+/* Where electricity money went: "₹2,552 paid → Jul ₹500 · Sep ₹469 …", and "Paid ₹469 from Nov payment". */
+.history-flow {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+}
+.history-flow.is-received {
+  color: var(--color-paid);
+}
+.history-flow.is-from {
+  color: var(--color-muted);
+}
+@media (max-width: 720px) {
+  .history-table tbody .history-flow {
+    display: block;
+    white-space: normal;
+  }
+}

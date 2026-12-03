@@ -12,9 +12,10 @@ const record = (month: string, rent: number, maint: number, paid: number, status
   unitId: "u", month, rentAmount: rent, maintenanceAmount: maint, amountPaid: paid, paymentStatus: status, prevReading: prev, currReading: curr, electricityPaid: false,
 });
 const payments = [
-  record("2026-08", 5000, 500, 11000, "PAID", 0, 0), // a full month paid on a part month: 5,500 is rent paid ahead
+  // A full month paid on a part month: 5,500 is rent paid ahead (that month's own electricity was paid by hand).
+  { ...record("2026-08", 5000, 500, 11000, "PAID", 0, 0), electricityPaid: true },
   record("2026-09", 10000, 1000, 5500, "PARTIAL", 0, 100), // the record alone says partial; with the advance it is paid
-  record("2026-10", 10000, 1000, 11500, "PAID", 100, 150), // 500 over rent pays the 350 electricity bill
+  record("2026-10", 10000, 1000, 11500, "PAID", 100, 150), // 500 over rent goes to the oldest open bill (September)
 ];
 const config = DEFAULT_ELECTRICITY_CONFIG;
 const ledger = buildLedgers([unit], payments, config, "2026-11").get("u")!;
@@ -27,11 +28,15 @@ test("a month covered by rent paid ahead is paid, with no balance", () => {
   assert.equal(september.rent.due, 11000);
 });
 
-test("electricity paid through a small excess over rent counts as paid without the manual flag", () => {
-  const october = view("2026-10");
-  assert.deepEqual([october.electricity.status, october.electricity.bill, october.electricity.covered, october.electricity.balance], ["PAID", 350, 350, 0]);
+test("a small excess over rent pays the oldest open electricity bill first", () => {
   const september = view("2026-09");
-  assert.deepEqual([september.electricity.status, september.electricity.bill, september.electricity.balance], ["UNPAID", 700, 700]);
+  assert.deepEqual([september.electricity.status, september.electricity.bill, september.electricity.covered, september.electricity.balance], ["PARTIAL", 700, 500, 200]);
+  const october = view("2026-10");
+  assert.deepEqual([october.electricity.status, october.electricity.bill, october.electricity.balance], ["UNPAID", 350, 350]);
+  const sep = ledger.months.find((m) => m.month === "2026-09")!;
+  const oct = ledger.months.find((m) => m.month === "2026-10")!;
+  assert.deepEqual(sep.electricityPaidFrom, [{ month: "2026-10", amount: 500 }]);
+  assert.deepEqual(oct.electricityAppliedTo, [{ month: "2026-09", amount: 500 }]);
 });
 
 test("a month without a record owes rent but has no electricity bill yet", () => {
@@ -56,4 +61,26 @@ test("the month view, the summary and the public history all read the same ledge
   assert.equal(summary.trend.at(-1)?.electricityDue, summary.electricity.due);
   const publicStatus = publicRentMonths(ledger).find((m) => m.month === "2026-09")?.status;
   assert.equal(publicStatus, view("2026-09").rent.status);
+});
+
+test("a large extra payment clears the unpaid electricity bills, oldest first, and says where it went", () => {
+  // Plot 503 from the live site: four months unpaid, then ₹2,552 paid over November's rent.
+  const plot = { id: "p", plotNumber: "503", tenantName: "Rahul", active: true, monthlyRent: 20000, maintenanceAmount: 0, moveInDate: new Date("2026-06-15T00:00:00Z") };
+  const pay = (month: string, paid: number, prev: number, curr: number): LedgerRecord => ({
+    unitId: "p", month, rentAmount: 20000, maintenanceAmount: 0, amountPaid: paid, paymentStatus: "PAID", prevReading: prev, currReading: curr, electricityPaid: false,
+  });
+  const records = [pay("2026-07", 20000, 0, 0), pay("2026-08", 20500, 0, 0), pay("2026-09", 20000, 0, 55), pay("2026-10", 20000, 55, 148.9), pay("2026-11", 22552, 148.9, 240.7), pay("2026-12", 20000, 0, 0)];
+  const l = buildLedgers([plot], records, { ...config, defaultStandard: 500, highPlots: [] }, "2026-12").get("p")!;
+  const m = (month: string) => l.months.find((x) => x.month === month)!;
+  const bills = ["2026-07", "2026-09", "2026-10", "2026-11"].map((x) => m(x).electricityBill);
+  assert.equal(bills.reduce((a, b) => a + b, 0) <= 2552, true);
+  for (const month of ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]) assert.equal(m(month).electricityStatus, "PAID", month);
+  assert.deepEqual(m("2026-09").electricityPaidFrom.map((p) => p.month), ["2026-11"]);
+  // August's ₹500 extra pays the older July bill; November's ₹2,552 then clears August to November.
+  assert.deepEqual(m("2026-07").electricityPaidFrom, [{ month: "2026-08", amount: 500 }]);
+  assert.deepEqual(m("2026-11").electricityAppliedTo.map((a) => a.month), ["2026-08", "2026-09", "2026-10", "2026-11"]);
+  assert.equal(m("2026-12").electricityStatus, "UNPAID"); // nothing paid toward December yet
+  // Rent is untouched: the extra went to electricity, not to rent paid ahead (all of it was owed).
+  assert.equal(m("2026-11").rentBalance, 0);
+  assert.equal(l.totals.electricityBalance, m("2026-12").electricityBill + Math.max(0, bills.reduce((a, b) => a + b, 0) - 2552));
 });

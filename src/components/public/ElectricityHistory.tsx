@@ -3,6 +3,7 @@
 import type { PublicPlot } from "@/lib/types";
 import { formatDate, formatMonthLabel } from "@/lib/month";
 import { rupee, shortMonth } from "@/lib/format";
+import { describeApplied, describePaidFrom } from "@/lib/paymentTrail";
 import { Icon } from "@/components/public/Icon";
 import StatusBadge from "@/components/StatusBadge";
 
@@ -176,6 +177,16 @@ export default function ElectricityHistory({
                             ? "Default bill · no reading"
                             : `${entry.prevReading} → ${entry.currReading}`}
                         </small>
+                        {entry.received && (
+                          <small className="history-flow is-received">
+                            {describeApplied(entry.received.amount, entry.received.appliedTo, entry.received.left)}
+                          </small>
+                        )}
+                        {describePaidFrom(entry.month, entry.paidFrom ?? []) && (
+                          <small className="history-flow is-from">
+                            {describePaidFrom(entry.month, entry.paidFrom ?? [])}
+                          </small>
+                        )}
                       </th>
                       <td data-label="Rent">
                         <StatusBadge

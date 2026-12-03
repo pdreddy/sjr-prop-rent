@@ -80,6 +80,10 @@ export interface PublicElectricityMonth {
   paid: number;
   balance: number;
   status: ElectricityViewStatus;
+  /** Which month's payment covered this bill, and how much. */
+  paidFrom: { month: string; amount: number }[];
+  /** Electricity money received this month and the bills it went to; `left` is credit still waiting. */
+  received: { amount: number; appliedTo: { month: string; amount: number }[]; left: number } | null;
 }
 
 export interface PublicRentMonth {
@@ -207,6 +211,8 @@ export interface ElectricityStatementMonth {
   balance: number;
   markedPaid: boolean;
   status: ElectricityMonthStatus;
+  paidFrom: { month: string; amount: number }[];
+  appliedTo: { month: string; amount: number }[];
 }
 
 export interface ElectricityStatementTenant {
@@ -375,6 +381,10 @@ export interface PaymentHistoryMonth {
   /** No meter reading for the month, so the flat default (₹750 / ₹500) is billed. */
   electricityDefault: boolean;
   electricityMarkedPaid: boolean;
+  /** The months whose extra payment covered this bill. */
+  electricityPaidFrom: { month: string; amount: number }[];
+  /** The bills this month's extra payment went to, oldest first. */
+  electricityAppliedTo: { month: string; amount: number }[];
   /** Paid above rent + maintenance this month (goes to electricity). */
   overpayment: number;
   /** Unused overpayment credit carried into the next month. */

@@ -35,7 +35,8 @@ test("rent excludes electricity excess and includes missing months without expos
 });
 
 test("large rent advances cover later months and first rent is prorated", () => {
-  const result = buildPublicRentHistory(unit, [payment("2026-08", 22000)], DEFAULT_ELECTRICITY_CONFIG, "2026-09");
+  // That month's electricity is already marked paid, so the whole extra is rent paid ahead.
+  const result = buildPublicRentHistory(unit, [{ ...payment("2026-08", 22000), electricityPaid: true }], DEFAULT_ELECTRICITY_CONFIG, "2026-09");
   assert.equal(result.rentMonths[0].status, "PAID");
   assert.equal(result.rentMonths[1].status, "PAID");
   const prorated = buildPaymentHistory({ ...unit, moveInDate: new Date("2026-07-16T00:00:00Z") }, [], DEFAULT_ELECTRICITY_CONFIG, "2026-08");

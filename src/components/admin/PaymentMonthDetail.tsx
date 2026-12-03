@@ -3,6 +3,7 @@
 import { formatDate, formatMonthLabel } from "@/lib/month";
 import { describeFormula, type ElectricityConfigInput } from "@/lib/electricity";
 import type { PaymentHistoryMonth } from "@/lib/types";
+import { describeApplied, describePaidFrom } from "@/lib/paymentTrail";
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -63,6 +64,9 @@ export default function PaymentMonthDetail({ tenant, month, ratePerUnit, monthLa
             <Line label="Electricity bill" value={rupees(month.electricityBill)} strong />
             <Line label="Electricity paid (received)" value={rupees(month.electricityPaid)} tone="paid" strong />
             <Line label="Bill covered by payments" value={rupees(month.electricityCovered)} />
+            {describePaidFrom(month.month, month.electricityPaidFrom) && (
+              <Line label="Covered by" value={describePaidFrom(month.month, month.electricityPaidFrom)!.replace(/^Paid /, "")} wrap />
+            )}
             <Line label="Electricity balance" value={rupees(month.electricityBalance)} tone={month.electricityBalance > 0 ? "unpaid" : undefined} strong />
             <Line label="Marked paid by hand" value={month.electricityMarkedPaid ? "Yes" : "No"} />
             <Line label="Status" value={month.electricityStatus === "NONE" ? "No bill yet" : month.electricityStatus} />
@@ -70,6 +74,13 @@ export default function PaymentMonthDetail({ tenant, month, ratePerUnit, monthLa
 
           <Card title="Credit & notes">
             <Line label="Paid over rent (to electricity)" value={rupees(month.overpayment)} />
+            {month.overpayment > 0 && (
+              <Line
+                label="Went to"
+                value={describeApplied(month.overpayment, month.electricityAppliedTo, month.overpayment - month.electricityAppliedTo.reduce((s, a) => s + a.amount, 0)).replace(/^.*?→ /, "")}
+                wrap
+              />
+            )}
             <Line label="Unused electricity payment carried forward" value={rupees(month.creditCarriedForward)} />
             <Line label="Notes" value={month.notes || "—"} wrap />
             <Line label="Last updated by" value={month.updatedBy || "—"} />

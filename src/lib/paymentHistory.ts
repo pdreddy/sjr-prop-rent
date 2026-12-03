@@ -85,6 +85,7 @@ export function buildPaymentHistory(
         proratedDays: !noRent && expected.proration.prorated ? expected.proration.days : null, paymentStatus: record?.paymentStatus ?? null,
         notes: record?.notes ?? null, updatedBy: record?.updatedBy ?? null, updatedAt: record?.updatedAt?.toISOString() ?? null,
         electricityUnits: computeElectricityUnits(record?.prevReading ?? 0, record?.currReading ?? 0), electricityDefault: !!record && !hasMeterReading(record.currReading), electricityMarkedPaid: m.markedPaid,
+        electricityPaidFrom: m.paidFrom, electricityAppliedTo: m.appliedTo,
         overpayment: overRent, creditCarriedForward: cents(m.carriedForward),
       };
     })

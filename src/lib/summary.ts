@@ -1,6 +1,6 @@
 import { BUILDING_READY_MONTH } from "./constants";
 import { describeFormula } from "./electricity";
-import { getPreviousMonth, isBeforeMoveInMonth } from "./month";
+import { getCurrentMonth, getPreviousMonth, isBeforeMoveInMonth } from "./month";
 import { buildLedgers, buildUnitMonthView } from "./monthView";
 import type { LedgerRecord, LedgerUnit } from "./paymentHistory";
 import type { ElectricityConfig } from "./config";
@@ -19,7 +19,10 @@ export function buildSummary(units: SummaryUnit[], payments: SummaryPayment[], c
   const active = units.filter((u) => u.active);
   const occupied = active.filter((u) => u.tenantName?.trim());
   const paymentOf = new Map(payments.map((p) => [`${p.unitId}_${p.month}`, p]));
-  const ledgers = buildLedgers(occupied, payments, config, month);
+  // Through today (or the month shown, if later), like every other tab: a payment made after the month
+  // can still clear that month's electricity bill.
+  const today = getCurrentMonth();
+  const ledgers = buildLedgers(occupied, payments, config, month > today ? month : today);
   const viewOf = (unit: SummaryUnit, m: string) => buildUnitMonthView(unit, ledgers.get(unit.id), paymentOf.get(`${unit.id}_${m}`), m);
 
   const months: string[] = [];

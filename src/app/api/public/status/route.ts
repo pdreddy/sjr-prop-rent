@@ -56,6 +56,15 @@ export const GET = withErrorHandling(async (request: NextRequest) => {
         paid: m.electricityCovered,
         balance: m.electricityBalance,
         status: m.electricityStatus === "NONE" ? "NA" : m.electricityStatus,
+        paidFrom: m.electricityPaidFrom,
+        received:
+          m.overpayment > 0
+            ? {
+                amount: m.overpayment,
+                appliedTo: m.electricityAppliedTo,
+                left: Math.round((m.overpayment - m.electricityAppliedTo.reduce((s, a) => s + a.amount, 0)) * 100) / 100,
+              }
+            : null,
       }));
     const unpaidElectricityMonths = electricityMonths
       .filter((m) => m.balance > 0)
